@@ -5,6 +5,10 @@ const nextConfig = {
   images: {
     remotePatterns: [{ protocol: "https", hostname: "**" }],
   },
+  experimental: {
+    // Limit static-generation worker concurrency to avoid OOM on low-memory build hosts
+    cpus: 1,
+  },
 };
 
 export default nextConfig;
