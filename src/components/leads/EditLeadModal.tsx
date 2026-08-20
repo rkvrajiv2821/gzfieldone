@@ -16,6 +16,7 @@ import { ImageUpload } from "@/components/ui/ImageUpload";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { DuplicateConfirmDialog, type DuplicateMatch } from "./DuplicateConfirmDialog";
 import { cn, statusConfig, restrictToDigits } from "@/lib/utils";
+import { COUNTRY_CODES } from "@/lib/countryCodes";
 
 export function EditLeadModal({ lead, managers, currentUser, onClose, onUpdated }: {
   lead: any;
@@ -50,6 +51,7 @@ export function EditLeadModal({ lead, managers, currentUser, onClose, onUpdated 
       defaultValues: {
         name:          lead.name,
         email:         lead.email         || "",
+        phoneCountryCode: lead.phoneCountryCode || "+91",
         phone:         lead.phone,
         whatsappNumber: lead.whatsappNumber || "",
         company:       lead.company        || "",
@@ -224,11 +226,19 @@ export function EditLeadModal({ lead, managers, currentUser, onClose, onUpdated 
               </div>
               <div>
                 <label className="form-label">Owner Phone Number <span className="text-red-500">*</span></label>
-                <div className="relative">
-                  <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                  <input {...phoneField} onChange={(e) => { restrictToDigits(e); phoneField.onChange(e); }}
-                    type="tel" inputMode="numeric" maxLength={10} autoComplete="off"
-                    className={cn("form-input pl-10", errors.phone && "border-red-400")} />
+                <div className="flex gap-2">
+                  <select {...register("phoneCountryCode")}
+                    className="form-input w-[5.25rem] px-2 bg-white shrink-0">
+                    {COUNTRY_CODES.map((c) => (
+                      <option key={c.code} value={c.code} title={c.country}>{c.code}</option>
+                    ))}
+                  </select>
+                  <div className="relative flex-1">
+                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <input {...phoneField} onChange={(e) => { restrictToDigits(e); phoneField.onChange(e); }}
+                      type="tel" inputMode="numeric" maxLength={10} autoComplete="off"
+                      className={cn("form-input pl-10", errors.phone && "border-red-400")} />
+                  </div>
                 </div>
                 {errors.phone && <p className="form-error">{errors.phone.message}</p>}
               </div>
@@ -236,13 +246,13 @@ export function EditLeadModal({ lead, managers, currentUser, onClose, onUpdated 
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="form-label">Name <span className="text-red-500">*</span></label>
+                <label className="form-label">Name</label>
                 <input {...register("managerName")} autoComplete="off" placeholder="Staff name"
                   className={cn("form-input", errors.managerName && "border-red-400")} />
                 {errors.managerName && <p className="form-error">{errors.managerName.message}</p>}
               </div>
               <div>
-                <label className="form-label">Phone Number <span className="text-red-500">*</span></label>
+                <label className="form-label">Phone Number</label>
                 <div className="relative">
                   <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                   <input {...managerPhoneField} onChange={(e) => { restrictToDigits(e); managerPhoneField.onChange(e); }}
@@ -254,7 +264,7 @@ export function EditLeadModal({ lead, managers, currentUser, onClose, onUpdated 
             </div>
 
             <div>
-              <label className="form-label">Staff Type <span className="text-red-500">*</span></label>
+              <label className="form-label">Staff Type</label>
               <SearchableSelect
                 options={staffTypes}
                 value={watch("staffType") || ""}

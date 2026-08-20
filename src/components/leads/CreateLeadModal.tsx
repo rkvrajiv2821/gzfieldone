@@ -15,6 +15,7 @@ import { cn, getMinDatetimeLocal, restrictToDigits } from "@/lib/utils";
 import { ImageUpload } from "@/components/ui/ImageUpload";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { DuplicateConfirmDialog, type DuplicateMatch } from "./DuplicateConfirmDialog";
+import { COUNTRY_CODES } from "@/lib/countryCodes";
 
 const CONTACT_METHODS = ["Call", "WhatsApp", "Email", "Meeting", "Video Call"];
 const PRIORITIES = [
@@ -134,11 +135,12 @@ export function CreateLeadModal({ managers, currentUser, onClose, onCreated }: {
     useForm<CreateLeadInput>({
       resolver: zodResolver(createLeadSchema),
       defaultValues: {
-        assignedToId: currentUser.role === Role.MANAGER ? currentUser.id : "",
-        ownerPhoto:   "",
-        managerPhoto: "",
-        companyImage: "",
-        address:      "",
+        assignedToId:     currentUser.role === Role.MANAGER ? currentUser.id : "",
+        phoneCountryCode: "+91",
+        ownerPhoto:       "",
+        managerPhoto:     "",
+        companyImage:     "",
+        address:          "",
       },
     });
 
@@ -319,11 +321,19 @@ export function CreateLeadModal({ managers, currentUser, onClose, onCreated }: {
                 </div>
                 <div>
                   <label className="form-label">Owner Phone Number <span className="text-red-500">*</span></label>
-                  <div className="relative">
-                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                    <input {...phoneField} onChange={(e) => { restrictToDigits(e); phoneField.onChange(e); }}
-                      type="tel" inputMode="numeric" maxLength={10} placeholder="9876543210" autoComplete="off"
-                      className={cn("form-input pl-10", errors.phone && "border-red-400")} />
+                  <div className="flex gap-2">
+                    <select {...register("phoneCountryCode")}
+                      className="form-input w-[5.25rem] px-2 bg-white shrink-0">
+                      {COUNTRY_CODES.map((c) => (
+                        <option key={c.code} value={c.code} title={c.country}>{c.code}</option>
+                      ))}
+                    </select>
+                    <div className="relative flex-1">
+                      <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                      <input {...phoneField} onChange={(e) => { restrictToDigits(e); phoneField.onChange(e); }}
+                        type="tel" inputMode="numeric" maxLength={10} placeholder="9876543210" autoComplete="off"
+                        className={cn("form-input pl-10", errors.phone && "border-red-400")} />
+                    </div>
                   </div>
                   {errors.phone && <p className="form-error">{errors.phone.message}</p>}
                 </div>
@@ -331,7 +341,7 @@ export function CreateLeadModal({ managers, currentUser, onClose, onCreated }: {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
                 <div>
-                  <label className="form-label">Name <span className="text-red-500">*</span></label>
+                  <label className="form-label">Name</label>
                   <div className="relative">
                     <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input {...register("managerName")} placeholder="Staff name" autoComplete="off"
@@ -340,7 +350,7 @@ export function CreateLeadModal({ managers, currentUser, onClose, onCreated }: {
                   {errors.managerName && <p className="form-error">{errors.managerName.message}</p>}
                 </div>
                 <div>
-                  <label className="form-label">Phone Number <span className="text-red-500">*</span></label>
+                  <label className="form-label">Phone Number</label>
                   <div className="relative">
                     <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input {...managerPhoneField} onChange={(e) => { restrictToDigits(e); managerPhoneField.onChange(e); }}
@@ -352,7 +362,7 @@ export function CreateLeadModal({ managers, currentUser, onClose, onCreated }: {
               </div>
 
               <div className="mt-3">
-                <label className="form-label">Staff Type <span className="text-red-500">*</span></label>
+                <label className="form-label">Staff Type</label>
                 <SearchableSelect
                   options={staffTypes}
                   value={watch("staffType") || ""}

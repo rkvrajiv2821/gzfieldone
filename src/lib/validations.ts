@@ -48,6 +48,7 @@ const optionalTenDigitPhone = (label: string) =>
 export const createLeadSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").max(100),
   email: z.string().email("Invalid email address").optional().or(z.literal("")),
+  phoneCountryCode: z.string().min(1, "Select a code"),
   phone: tenDigitPhone("Owner phone"),
   whatsappNumber: optionalTenDigitPhone("WhatsApp number"),
   company: z.string().optional().or(z.literal("")),
@@ -55,23 +56,21 @@ export const createLeadSchema = z.object({
   notes: z.string().max(2000, "Notes too long").optional().or(z.literal("")),
   assignedToId: z.string().min(1, "Please select a manager"),
   ownerPhoto:   z.string().optional().or(z.literal("")),
-  managerName:  z.string().min(1, "Name is required").max(100),
-  managerPhone: tenDigitPhone("Phone number"),
+  managerName:  z.string().max(100).optional().or(z.literal("")),
+  managerPhone: optionalTenDigitPhone("Phone number"),
   managerPhoto: z.string().optional().or(z.literal("")),
-  staffType:    z.string().min(1, "Please select a staff type"),
+  staffType:    z.string().optional().or(z.literal("")),
   companyImage: z.string().optional().or(z.literal("")),
   address:      z.string().optional().or(z.literal("")),
 });
 export type CreateLeadInput = z.infer<typeof createLeadSchema>;
 
 export const updateLeadSchema = createLeadSchema.partial().extend({
-  status:       z.nativeEnum(LeadStatus).optional(),
-  name:         z.string().min(2, "Name must be at least 2 characters").max(100),
-  phone:        tenDigitPhone("Owner phone"),
-  assignedToId: z.string().min(1, "Please select a manager"),
-  managerName:  z.string().min(1, "Name is required").max(100),
-  managerPhone: tenDigitPhone("Phone number"),
-  staffType:    z.string().min(1, "Please select a staff type"),
+  status:           z.nativeEnum(LeadStatus).optional(),
+  name:             z.string().min(2, "Name must be at least 2 characters").max(100),
+  phoneCountryCode: z.string().min(1, "Select a code"),
+  phone:            tenDigitPhone("Owner phone"),
+  assignedToId:     z.string().min(1, "Please select a manager"),
 });
 export type UpdateLeadInput = z.infer<typeof updateLeadSchema>;
 

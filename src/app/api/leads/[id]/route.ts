@@ -66,7 +66,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     // true to proceed anyway.
     const phoneFieldsChanged =
       parsed.data.phone !== existing.phone ||
-      parsed.data.managerPhone !== existing.managerPhone ||
+      (parsed.data.managerPhone || "") !== (existing.managerPhone || "") ||
       (parsed.data.whatsappNumber || "") !== (existing.whatsappNumber || "");
 
     if (phoneFieldsChanged && body.confirmDuplicate !== true) {

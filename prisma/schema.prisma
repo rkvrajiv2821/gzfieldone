@@ -104,6 +104,7 @@ model Lead {
   id          String     @id @default(cuid())
   name        String
   email       String?
+  phoneCountryCode String? @default("+91") @map("phone_country_code")
   phone       String
   whatsappNumber String? @map("whatsapp_number")
   company     String?
