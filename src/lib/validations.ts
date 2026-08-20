@@ -47,18 +47,18 @@ const optionalTenDigitPhone = (label: string) =>
 
 export const createLeadSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").max(100),
-  email: z.string().min(1, "Email is required").email("Invalid email address"),
+  email: z.string().email("Invalid email address").optional().or(z.literal("")),
   phone: tenDigitPhone("Owner phone"),
   whatsappNumber: optionalTenDigitPhone("WhatsApp number"),
   company: z.string().optional().or(z.literal("")),
   source: z.string().optional().or(z.literal("")),
   notes: z.string().max(2000, "Notes too long").optional().or(z.literal("")),
   assignedToId: z.string().min(1, "Please select a manager"),
-  ownerName:    z.string().min(1, "Owner name is required").max(100),
   ownerPhoto:   z.string().optional().or(z.literal("")),
-  managerName:  z.string().min(1, "Manager name is required").max(100),
-  managerPhone: tenDigitPhone("Manager phone"),
+  managerName:  z.string().min(1, "Name is required").max(100),
+  managerPhone: tenDigitPhone("Phone number"),
   managerPhoto: z.string().optional().or(z.literal("")),
+  staffType:    z.string().min(1, "Please select a staff type"),
   companyImage: z.string().optional().or(z.literal("")),
   address:      z.string().optional().or(z.literal("")),
 });
@@ -67,14 +67,25 @@ export type CreateLeadInput = z.infer<typeof createLeadSchema>;
 export const updateLeadSchema = createLeadSchema.partial().extend({
   status:       z.nativeEnum(LeadStatus).optional(),
   name:         z.string().min(2, "Name must be at least 2 characters").max(100),
-  email:        z.string().min(1, "Email is required").email("Invalid email address"),
   phone:        tenDigitPhone("Owner phone"),
   assignedToId: z.string().min(1, "Please select a manager"),
-  ownerName:    z.string().min(1, "Owner name is required").max(100),
-  managerName:  z.string().min(1, "Manager name is required").max(100),
-  managerPhone: tenDigitPhone("Manager phone"),
+  managerName:  z.string().min(1, "Name is required").max(100),
+  managerPhone: tenDigitPhone("Phone number"),
+  staffType:    z.string().min(1, "Please select a staff type"),
 });
 export type UpdateLeadInput = z.infer<typeof updateLeadSchema>;
+
+// ─── Staff Type ───────────────────────────────────────────────────────────────
+export const createStaffTypeSchema = z.object({
+  name: z.string().min(1, "Name is required").max(100),
+});
+export type CreateStaffTypeInput = z.infer<typeof createStaffTypeSchema>;
+
+// ─── Source ───────────────────────────────────────────────────────────────────
+export const createSourceSchema = z.object({
+  name: z.string().min(1, "Name is required").max(100),
+});
+export type CreateSourceInput = z.infer<typeof createSourceSchema>;
 
 // ─── Follow-up ────────────────────────────────────────────────────────────────
 export const createFollowUpSchema = z.object({

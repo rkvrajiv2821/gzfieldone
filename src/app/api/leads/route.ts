@@ -5,6 +5,7 @@ import { createLeadSchema } from "@/lib/validations";
 import { Role, LeadStatus, NotificationType } from "@prisma/client";
 import { sendLeadAssignedNotification, isTwilioConfigured } from "@/lib/twilio";
 import { normalizePhone } from "@/lib/phone";
+import { findDuplicateLeads } from "@/lib/duplicateCheck";
 
 export async function GET(req: NextRequest) {
   try {
@@ -132,6 +133,19 @@ export async function POST(req: NextRequest) {
     });
     if (blocked)
       return NextResponse.json({ error: "This number is in the block list and cannot be added as a customer" }, { status: 403 });
+
+    // Warn (don't block) if any phone number is already used by an existing customer —
+    // the caller can resubmit with confirmDuplicate: true to proceed anyway.
+    if (body.confirmDuplicate !== true) {
+      const duplicates = await findDuplicateLeads({
+        phone: parsed.data.phone,
+        managerPhone: parsed.data.managerPhone,
+        whatsappNumber: parsed.data.whatsappNumber,
+      });
+
+      if (duplicates.length > 0)
+        return NextResponse.json({ duplicateFound: true, duplicates }, { status: 409 });
+    }
 
     const { assignedToId, ...rest } = parsed.data;
     const finalAssignedTo = session.user.role === Role.MANAGER ? session.user.id : assignedToId;

@@ -5,6 +5,7 @@ import { updateLeadSchema } from "@/lib/validations";
 import { Role, NotificationType } from "@prisma/client";
 import { sendLeadAssignedNotification, isTwilioConfigured } from "@/lib/twilio";
 import { normalizePhone } from "@/lib/phone";
+import { findDuplicateLeads } from "@/lib/duplicateCheck";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -57,6 +58,26 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     if (session.user.role === Role.MANAGER && !session.user.canViewAllLeads) {
       if (existing.assignedToId !== session.user.id)
         return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+    }
+
+    // Warn (don't block) if the phone numbers were actually edited and now match another
+    // customer — skip entirely when they weren't touched, so saving unrelated fields on an
+    // already-duplicate customer doesn't nag every time. Resubmit with confirmDuplicate:
+    // true to proceed anyway.
+    const phoneFieldsChanged =
+      parsed.data.phone !== existing.phone ||
+      parsed.data.managerPhone !== existing.managerPhone ||
+      (parsed.data.whatsappNumber || "") !== (existing.whatsappNumber || "");
+
+    if (phoneFieldsChanged && body.confirmDuplicate !== true) {
+      const duplicates = await findDuplicateLeads({
+        phone: parsed.data.phone,
+        managerPhone: parsed.data.managerPhone,
+        whatsappNumber: parsed.data.whatsappNumber,
+      }, id);
+
+      if (duplicates.length > 0)
+        return NextResponse.json({ duplicateFound: true, duplicates }, { status: 409 });
     }
 
     // Status is never client-settable — a lead only becomes a Customer automatically

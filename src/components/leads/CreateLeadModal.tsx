@@ -6,7 +6,7 @@ import { useForm, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   X, Loader2, User, Mail, Phone,
-  Building2, Tag, FileText, MapPin, CalendarClock, LocateFixed,
+  Building2, FileText, MapPin, CalendarClock, LocateFixed,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Role } from "@prisma/client";
@@ -14,8 +14,8 @@ import { createLeadSchema, type CreateLeadInput } from "@/lib/validations";
 import { cn, getMinDatetimeLocal, restrictToDigits } from "@/lib/utils";
 import { ImageUpload } from "@/components/ui/ImageUpload";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
+import { DuplicateConfirmDialog, type DuplicateMatch } from "./DuplicateConfirmDialog";
 
-const SOURCES = ["Website", "Referral", "Ads", "Cold Call", "WhatsApp", "Social Media", "Exhibition", "Other"];
 const CONTACT_METHODS = ["Call", "WhatsApp", "Email", "Meeting", "Video Call"];
 const PRIORITIES = [
   { value: "HIGH",   label: "High",   color: "border-red-400 bg-red-50 text-red-700" },
@@ -44,8 +44,14 @@ export function CreateLeadModal({ managers, currentUser, onClose, onCreated }: {
   const [fuPurpose,        setFuPurpose]         = useState("");
   const [fuError,          setFuError]           = useState("");
   const [purposes,         setPurposes]          = useState<{ id: string; name: string }[]>([]);
+  const [staffTypes,       setStaffTypes]        = useState<{ id: string; name: string }[]>([]);
+  const [sources,          setSources]           = useState<{ id: string; name: string }[]>([]);
 
   const [locLoading, setLocLoading] = useState(false);
+  const [duplicateInfo, setDuplicateInfo] = useState<{
+    data: CreateLeadInput;
+    duplicates: DuplicateMatch[];
+  } | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -53,6 +59,14 @@ export function CreateLeadModal({ managers, currentUser, onClose, onCreated }: {
     fetch("/api/follow-up-purposes")
       .then((r) => r.json())
       .then((d) => setPurposes(d.data || []))
+      .catch(() => {});
+    fetch("/api/sources")
+      .then((r) => r.json())
+      .then((d) => setSources(d.data || []))
+      .catch(() => {});
+    fetch("/api/staff-types")
+      .then((r) => r.json())
+      .then((d) => setStaffTypes(d.data || []))
       .catch(() => {});
     return () => { document.body.style.overflow = ""; };
   }, []);
@@ -80,6 +94,42 @@ export function CreateLeadModal({ managers, currentUser, onClose, onCreated }: {
     );
   };
 
+  const handleCreateStaffType = async (name: string) => {
+    const res = await fetch("/api/staff-types", {
+      method:  "POST",
+      headers: { "Content-Type": "application/json" },
+      body:    JSON.stringify({ name }),
+    });
+    const result = await res.json();
+    if (!res.ok) {
+      toast.error(result.error || "Failed to add staff type");
+      return;
+    }
+    setStaffTypes((prev) =>
+      prev.some((s) => s.id === result.data.id)
+        ? prev
+        : [...prev, result.data].sort((a, b) => a.name.localeCompare(b.name))
+    );
+  };
+
+  const handleCreateSource = async (name: string) => {
+    const res = await fetch("/api/sources", {
+      method:  "POST",
+      headers: { "Content-Type": "application/json" },
+      body:    JSON.stringify({ name }),
+    });
+    const result = await res.json();
+    if (!res.ok) {
+      toast.error(result.error || "Failed to add source");
+      return;
+    }
+    setSources((prev) =>
+      prev.some((s) => s.id === result.data.id)
+        ? prev
+        : [...prev, result.data].sort((a, b) => a.name.localeCompare(b.name))
+    );
+  };
+
   const { register, handleSubmit, formState: { errors }, setValue, watch } =
     useForm<CreateLeadInput>({
       resolver: zodResolver(createLeadSchema),
@@ -93,6 +143,14 @@ export function CreateLeadModal({ managers, currentUser, onClose, onCreated }: {
     });
 
   const isSuperAdmin = currentUser.role === Role.SUPER_ADMIN || currentUser.canViewAllLeads;
+
+  const handleStaffTypeChange = (name: string) => {
+    setValue("staffType", name, { shouldValidate: true });
+  };
+
+  const handleSourceChange = (name: string) => {
+    setValue("source", name, { shouldValidate: true });
+  };
 
   // 10-digit-only phone fields
   const phoneField        = register("phone");
@@ -135,20 +193,19 @@ export function CreateLeadModal({ managers, currentUser, onClose, onCreated }: {
     );
   };
 
-  const onSubmit: SubmitHandler<CreateLeadInput> = async (data) => {
-    if (addFollowUp && !fuScheduledAt) {
-      setFuError("Please select a date and time");
-      return;
-    }
-
-    setIsLoading(true);
+  const createCustomer = async (data: CreateLeadInput, confirmDuplicate: boolean) => {
     try {
       const res = await fetch("/api/leads", {
         method:  "POST",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify(data),
+        body:    JSON.stringify({ ...data, confirmDuplicate }),
       });
       const result = await res.json();
+
+      if (res.status === 409 && result.duplicateFound) {
+        setDuplicateInfo({ data, duplicates: result.duplicates || [] });
+        return;
+      }
       if (!res.ok) throw new Error(result.error || "Failed to create lead");
       toast.success(`New customer ${data.name} created!`);
 
@@ -176,14 +233,34 @@ export function CreateLeadModal({ managers, currentUser, onClose, onCreated }: {
       onCreated();
     } catch (e: any) {
       toast.error(e.message);
-    } finally {
-      setIsLoading(false);
     }
+  };
+
+  const onSubmit: SubmitHandler<CreateLeadInput> = async (data) => {
+    if (addFollowUp && !fuScheduledAt) {
+      setFuError("Please select a date and time");
+      return;
+    }
+
+    setIsLoading(true);
+    await createCustomer(data, false);
+    setIsLoading(false);
+  };
+
+  const handleConfirmDuplicate = async () => {
+    if (!duplicateInfo) return;
+    const { data } = duplicateInfo;
+    setDuplicateInfo(null);
+    setIsLoading(true);
+    await createCustomer(data, true);
+    setIsLoading(false);
   };
 
   if (!mounted) return null;
 
-  return createPortal(
+  return (
+    <>
+    {createPortal(
     <div style={{ position: "fixed", top: 0, left: 0, width: "100vw", height: "100vh", zIndex: 99999, display: "flex", alignItems: "center", justifyContent: "center", padding: "1rem", boxSizing: "border-box" }}>
       <div onClick={onClose} style={{ position: "absolute", inset: 0, backgroundColor: "rgba(0,0,0,0.55)" }} />
 
@@ -235,10 +312,10 @@ export function CreateLeadModal({ managers, currentUser, onClose, onCreated }: {
                   <label className="form-label">Owner Name <span className="text-red-500">*</span></label>
                   <div className="relative">
                     <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                    <input {...register("ownerName")} placeholder="Business owner name" autoComplete="off"
-                      className={cn("form-input pl-10", errors.ownerName && "border-red-400")} />
+                    <input {...register("name")} placeholder="Business owner name" autoComplete="off"
+                      className={cn("form-input pl-10", errors.name && "border-red-400")} />
                   </div>
-                  {errors.ownerName && <p className="form-error">{errors.ownerName.message}</p>}
+                  {errors.name && <p className="form-error">{errors.name.message}</p>}
                 </div>
                 <div>
                   <label className="form-label">Owner Phone Number <span className="text-red-500">*</span></label>
@@ -254,16 +331,16 @@ export function CreateLeadModal({ managers, currentUser, onClose, onCreated }: {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
                 <div>
-                  <label className="form-label">Manager Name <span className="text-red-500">*</span></label>
+                  <label className="form-label">Name <span className="text-red-500">*</span></label>
                   <div className="relative">
                     <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                    <input {...register("managerName")} placeholder="Manager name" autoComplete="off"
+                    <input {...register("managerName")} placeholder="Staff name" autoComplete="off"
                       className={cn("form-input pl-10", errors.managerName && "border-red-400")} />
                   </div>
                   {errors.managerName && <p className="form-error">{errors.managerName.message}</p>}
                 </div>
                 <div>
-                  <label className="form-label">Manager Phone Number <span className="text-red-500">*</span></label>
+                  <label className="form-label">Phone Number <span className="text-red-500">*</span></label>
                   <div className="relative">
                     <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                     <input {...managerPhoneField} onChange={(e) => { restrictToDigits(e); managerPhoneField.onChange(e); }}
@@ -273,30 +350,30 @@ export function CreateLeadModal({ managers, currentUser, onClose, onCreated }: {
                   {errors.managerPhone && <p className="form-error">{errors.managerPhone.message}</p>}
                 </div>
               </div>
+
+              <div className="mt-3">
+                <label className="form-label">Staff Type <span className="text-red-500">*</span></label>
+                <SearchableSelect
+                  options={staffTypes}
+                  value={watch("staffType") || ""}
+                  onChange={handleStaffTypeChange}
+                  onCreateOption={handleCreateStaffType}
+                  placeholder="Select or add a staff type..."
+                />
+                {errors.staffType && <p className="form-error">{errors.staffType.message}</p>}
+              </div>
             </div>
 
             {/* ── Lead info ── */}
             <div>
-              <p className="text-sm font-semibold text-gray-700 mb-3">Customer Info</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="form-label">Full name <span className="text-red-500">*</span></label>
-                  <div className="relative">
-                    <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                    <input {...register("name")} placeholder="Amit Sharma" autoComplete="off"
-                      className={cn("form-input pl-10", errors.name && "border-red-400")} />
-                  </div>
-                  {errors.name && <p className="form-error">{errors.name.message}</p>}
+              <div>
+                <label className="form-label">Email</label>
+                <div className="relative">
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                  <input {...register("email")} type="email" placeholder="amit@company.com" autoComplete="off"
+                    className={cn("form-input pl-10", errors.email && "border-red-400")} />
                 </div>
-                <div>
-                  <label className="form-label">Email <span className="text-red-500">*</span></label>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                    <input {...register("email")} type="email" placeholder="amit@company.com" autoComplete="off"
-                      className={cn("form-input pl-10", errors.email && "border-red-400")} />
-                  </div>
-                  {errors.email && <p className="form-error">{errors.email.message}</p>}
-                </div>
+                {errors.email && <p className="form-error">{errors.email.message}</p>}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
@@ -310,13 +387,13 @@ export function CreateLeadModal({ managers, currentUser, onClose, onCreated }: {
                 </div>
                 <div>
                   <label className="form-label">Source</label>
-                  <div className="relative">
-                    <Tag className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                    <select {...register("source")} className="form-input pl-10 bg-white">
-                      <option value="">Select source</option>
-                      {SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
-                    </select>
-                  </div>
+                  <SearchableSelect
+                    options={sources}
+                    value={watch("source") || ""}
+                    onChange={handleSourceChange}
+                    onCreateOption={handleCreateSource}
+                    placeholder="Select or add a source..."
+                  />
                 </div>
               </div>
 
@@ -479,5 +556,16 @@ export function CreateLeadModal({ managers, currentUser, onClose, onCreated }: {
       </div>
     </div>,
     document.body
+    )}
+
+    {duplicateInfo && (
+      <DuplicateConfirmDialog
+        duplicates={duplicateInfo.duplicates}
+        isLoading={isLoading}
+        onCancel={() => setDuplicateInfo(null)}
+        onConfirm={handleConfirmDuplicate}
+      />
+    )}
+    </>
   );
 }

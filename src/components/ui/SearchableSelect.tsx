@@ -40,6 +40,7 @@ export function SearchableSelect({
 
   const filtered = options.filter((o) => o.name.toLowerCase().includes(query.trim().toLowerCase()));
   const exactMatch = options.some((o) => o.name.toLowerCase() === query.trim().toLowerCase());
+  const canOfferCreate = !!(onCreateOption && query.trim() && !exactMatch);
 
   const handleSelect = (name: string) => {
     onChange(name);
@@ -88,7 +89,7 @@ export function SearchableSelect({
           </div>
 
           <div className="max-h-48 overflow-y-auto py-1">
-            {filtered.length === 0 && (
+            {filtered.length === 0 && !canOfferCreate && (
               <p className="px-3 py-2 text-sm text-gray-400">No options found</p>
             )}
             {filtered.map((o) => (
@@ -107,7 +108,7 @@ export function SearchableSelect({
             ))}
           </div>
 
-          {onCreateOption && query.trim() && !exactMatch && (
+          {canOfferCreate && (
             <button
               type="button"
               onClick={handleCreate}

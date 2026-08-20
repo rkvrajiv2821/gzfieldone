@@ -60,6 +60,7 @@ enum NotificationChannel {
   BOTH
 }
 
+
 // ─────────────────────────────────────────────────────────────────────────────
 // USERS
 // ─────────────────────────────────────────────────────────────────────────────
@@ -118,6 +119,7 @@ model Lead {
   managerName  String? @map("manager_name")
   managerPhone String? @map("manager_phone")
   managerPhoto String? @map("manager_photo")
+  staffType    String? @map("staff_type") // free text, catalog managed in the StaffType table
 
   // Company info
   companyImage String? @map("company_image")
@@ -191,6 +193,30 @@ model FollowUpPurpose {
   createdAt DateTime @default(now()) @map("created_at")
 
   @@map("follow_up_purposes")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// STAFF TYPES (user-extendable catalog, e.g. Manager, Incharge)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model StaffType {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("staff_types")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SOURCES (user-extendable catalog, e.g. Website, Referral, Ads)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Source {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("sources")
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

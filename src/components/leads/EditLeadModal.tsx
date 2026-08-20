@@ -5,17 +5,17 @@ import { createPortal } from "react-dom";
 import { useForm, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  X, Loader2, User, Mail, Phone,
-  Building2, Tag, FileText,
+  X, Loader2, Mail, Phone,
+  Building2, FileText,
   MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Role } from "@prisma/client";
 import { updateLeadSchema, type UpdateLeadInput } from "@/lib/validations";
 import { ImageUpload } from "@/components/ui/ImageUpload";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
+import { DuplicateConfirmDialog, type DuplicateMatch } from "./DuplicateConfirmDialog";
 import { cn, statusConfig, restrictToDigits } from "@/lib/utils";
-
-const SOURCES = ["Website", "Referral", "Ads", "Cold Call", "WhatsApp", "Social Media", "Exhibition", "Other"];
 
 export function EditLeadModal({ lead, managers, currentUser, onClose, onUpdated }: {
   lead: any;
@@ -26,10 +26,21 @@ export function EditLeadModal({ lead, managers, currentUser, onClose, onUpdated 
 }) {
   const [isLoading, setIsLoading] = useState(false);
   const [mounted, setMounted]     = useState(false);
+  const [staffTypes, setStaffTypes] = useState<{ id: string; name: string }[]>([]);
+  const [sources, setSources] = useState<{ id: string; name: string }[]>([]);
+  const [duplicateInfo, setDuplicateInfo] = useState<{ data: UpdateLeadInput; duplicates: DuplicateMatch[] } | null>(null);
 
   useEffect(() => {
     setMounted(true);
     document.body.style.overflow = "hidden";
+    fetch("/api/staff-types")
+      .then((r) => r.json())
+      .then((d) => setStaffTypes(d.data || []))
+      .catch(() => {});
+    fetch("/api/sources")
+      .then((r) => r.json())
+      .then((d) => setSources(d.data || []))
+      .catch(() => {});
     return () => { document.body.style.overflow = ""; };
   }, []);
 
@@ -45,11 +56,11 @@ export function EditLeadModal({ lead, managers, currentUser, onClose, onUpdated 
         source:        lead.source         || "",
         notes:         lead.notes          || "",
         assignedToId:  lead.assignedTo.id,
-        ownerName:     lead.ownerName    || "",
         ownerPhoto:    lead.ownerPhoto   || "",
         managerName:   lead.managerName  || "",
         managerPhone:  lead.managerPhone || "",
         managerPhoto:  lead.managerPhoto || "",
+        staffType:     lead.staffType    || undefined,
         companyImage:  lead.companyImage || "",
         address:       lead.address      || "",
       },
@@ -58,33 +69,96 @@ export function EditLeadModal({ lead, managers, currentUser, onClose, onUpdated 
   const isSuperAdmin = currentUser.role === Role.SUPER_ADMIN || currentUser.canViewAllLeads;
   const status = statusConfig[lead.status as keyof typeof statusConfig];
 
+  const handleStaffTypeChange = (name: string) => {
+    setValue("staffType", name, { shouldValidate: true });
+  };
+
+  const handleCreateStaffType = async (name: string) => {
+    const res = await fetch("/api/staff-types", {
+      method:  "POST",
+      headers: { "Content-Type": "application/json" },
+      body:    JSON.stringify({ name }),
+    });
+    const result = await res.json();
+    if (!res.ok) {
+      toast.error(result.error || "Failed to add staff type");
+      return;
+    }
+    setStaffTypes((prev) =>
+      prev.some((s) => s.id === result.data.id)
+        ? prev
+        : [...prev, result.data].sort((a, b) => a.name.localeCompare(b.name))
+    );
+  };
+
+  const handleSourceChange = (name: string) => {
+    setValue("source", name, { shouldValidate: true });
+  };
+
+  const handleCreateSource = async (name: string) => {
+    const res = await fetch("/api/sources", {
+      method:  "POST",
+      headers: { "Content-Type": "application/json" },
+      body:    JSON.stringify({ name }),
+    });
+    const result = await res.json();
+    if (!res.ok) {
+      toast.error(result.error || "Failed to add source");
+      return;
+    }
+    setSources((prev) =>
+      prev.some((s) => s.id === result.data.id)
+        ? prev
+        : [...prev, result.data].sort((a, b) => a.name.localeCompare(b.name))
+    );
+  };
+
   // 10-digit-only phone fields
   const phoneField        = register("phone");
   const managerPhoneField = register("managerPhone");
   const whatsappField     = register("whatsappNumber");
 
-  const onSubmit: SubmitHandler<UpdateLeadInput> = async (data) => {
-    setIsLoading(true);
+  const saveCustomer = async (data: UpdateLeadInput, confirmDuplicate: boolean) => {
     try {
       const res = await fetch(`/api/leads/${lead.id}`, {
         method:  "PATCH",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify(data),
+        body:    JSON.stringify({ ...data, confirmDuplicate }),
       });
       const result = await res.json();
+
+      if (res.status === 409 && result.duplicateFound) {
+        setDuplicateInfo({ data, duplicates: result.duplicates || [] });
+        return;
+      }
       if (!res.ok) throw new Error(result.error);
       toast.success("Customer updated successfully");
       onUpdated();
     } catch (e: any) {
       toast.error(e.message);
-    } finally {
-      setIsLoading(false);
     }
+  };
+
+  const onSubmit: SubmitHandler<UpdateLeadInput> = async (data) => {
+    setIsLoading(true);
+    await saveCustomer(data, false);
+    setIsLoading(false);
+  };
+
+  const handleConfirmDuplicate = async () => {
+    if (!duplicateInfo) return;
+    const { data } = duplicateInfo;
+    setDuplicateInfo(null);
+    setIsLoading(true);
+    await saveCustomer(data, true);
+    setIsLoading(false);
   };
 
   if (!mounted) return null;
 
-  return createPortal(
+  return (
+    <>
+    {createPortal(
     <div style={{ position: "fixed", top: 0, left: 0, width: "100vw", height: "100vh", zIndex: 99999, display: "flex", alignItems: "center", justifyContent: "center", padding: "1rem", boxSizing: "border-box" }}>
       <div onClick={onClose} style={{ position: "absolute", inset: 0, backgroundColor: "rgba(0,0,0,0.55)" }} />
 
@@ -144,9 +218,9 @@ export function EditLeadModal({ lead, managers, currentUser, onClose, onUpdated 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="form-label">Owner Name <span className="text-red-500">*</span></label>
-                <input {...register("ownerName")} autoComplete="off" placeholder="Business owner name"
-                  className={cn("form-input", errors.ownerName && "border-red-400")} />
-                {errors.ownerName && <p className="form-error">{errors.ownerName.message}</p>}
+                <input {...register("name")} autoComplete="off" placeholder="Business owner name"
+                  className={cn("form-input", errors.name && "border-red-400")} />
+                {errors.name && <p className="form-error">{errors.name.message}</p>}
               </div>
               <div>
                 <label className="form-label">Owner Phone Number <span className="text-red-500">*</span></label>
@@ -162,13 +236,13 @@ export function EditLeadModal({ lead, managers, currentUser, onClose, onUpdated 
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="form-label">Manager Name <span className="text-red-500">*</span></label>
-                <input {...register("managerName")} autoComplete="off" placeholder="Manager name"
+                <label className="form-label">Name <span className="text-red-500">*</span></label>
+                <input {...register("managerName")} autoComplete="off" placeholder="Staff name"
                   className={cn("form-input", errors.managerName && "border-red-400")} />
                 {errors.managerName && <p className="form-error">{errors.managerName.message}</p>}
               </div>
               <div>
-                <label className="form-label">Manager Phone Number <span className="text-red-500">*</span></label>
+                <label className="form-label">Phone Number <span className="text-red-500">*</span></label>
                 <div className="relative">
                   <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                   <input {...managerPhoneField} onChange={(e) => { restrictToDigits(e); managerPhoneField.onChange(e); }}
@@ -179,26 +253,26 @@ export function EditLeadModal({ lead, managers, currentUser, onClose, onUpdated 
               </div>
             </div>
 
-            {/* Full name + Email */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="form-label">Full name <span className="text-red-500">*</span></label>
-                <div className="relative">
-                  <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                  <input {...register("name")} autoComplete="off"
-                    className={cn("form-input pl-10", errors.name && "border-red-400")} />
-                </div>
-                {errors.name && <p className="form-error">{errors.name.message}</p>}
+            <div>
+              <label className="form-label">Staff Type <span className="text-red-500">*</span></label>
+              <SearchableSelect
+                options={staffTypes}
+                value={watch("staffType") || ""}
+                onChange={handleStaffTypeChange}
+                onCreateOption={handleCreateStaffType}
+                placeholder="Select or add a staff type..."
+              />
+              {errors.staffType && <p className="form-error">{errors.staffType.message}</p>}
+            </div>
+
+            <div>
+              <label className="form-label">Email</label>
+              <div className="relative">
+                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <input {...register("email")} type="email" autoComplete="off"
+                  className={cn("form-input pl-10", errors.email && "border-red-400")} />
               </div>
-              <div>
-                <label className="form-label">Email <span className="text-red-500">*</span></label>
-                <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                  <input {...register("email")} type="email" autoComplete="off"
-                    className={cn("form-input pl-10", errors.email && "border-red-400")} />
-                </div>
-                {errors.email && <p className="form-error">{errors.email.message}</p>}
-              </div>
+              {errors.email && <p className="form-error">{errors.email.message}</p>}
             </div>
 
             {/* Company + Source */}
@@ -212,13 +286,13 @@ export function EditLeadModal({ lead, managers, currentUser, onClose, onUpdated 
               </div>
               <div>
                 <label className="form-label">Source</label>
-                <div className="relative">
-                  <Tag className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                  <select {...register("source")} className="form-input pl-10 bg-white">
-                    <option value="">Select source</option>
-                    {SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                </div>
+                <SearchableSelect
+                  options={sources}
+                  value={watch("source") || ""}
+                  onChange={handleSourceChange}
+                  onCreateOption={handleCreateSource}
+                  placeholder="Select or add a source..."
+                />
               </div>
             </div>
 
@@ -282,5 +356,16 @@ export function EditLeadModal({ lead, managers, currentUser, onClose, onUpdated 
       </div>
     </div>,
     document.body
+    )}
+
+    {duplicateInfo && (
+      <DuplicateConfirmDialog
+        duplicates={duplicateInfo.duplicates}
+        isLoading={isLoading}
+        onCancel={() => setDuplicateInfo(null)}
+        onConfirm={handleConfirmDuplicate}
+      />
+    )}
+    </>
   );
 }
