@@ -17,7 +17,7 @@ import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { DuplicateConfirmDialog, type DuplicateMatch } from "./DuplicateConfirmDialog";
 import { COUNTRY_CODES } from "@/lib/countryCodes";
 
-const CONTACT_METHODS = ["Call", "WhatsApp", "Email", "Meeting", "Video Call"];
+const CONTACT_METHODS = ["Call", "WhatsApp", "Meeting"];
 const PRIORITIES = [
   { value: "HIGH",   label: "High",   color: "border-red-400 bg-red-50 text-red-700" },
   { value: "MEDIUM", label: "Medium", color: "border-amber-400 bg-amber-50 text-amber-700" },

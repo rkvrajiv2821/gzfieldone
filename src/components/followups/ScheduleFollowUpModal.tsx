@@ -11,7 +11,7 @@ import { createFollowUpSchema, type CreateFollowUpInput } from "@/lib/validation
 import { cn, toDatetimeLocal, getMinDatetimeLocal } from "@/lib/utils";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 
-const CONTACT_METHODS = ["Call", "WhatsApp", "Email", "Meeting", "Video Call"];
+const CONTACT_METHODS = ["Call", "WhatsApp", "Meeting"];
 const PRIORITIES = [
   { value: "HIGH",   label: "High",   color: "border-red-400 bg-red-50 text-red-700" },
   { value: "MEDIUM", label: "Medium", color: "border-amber-400 bg-amber-50 text-amber-700" },
