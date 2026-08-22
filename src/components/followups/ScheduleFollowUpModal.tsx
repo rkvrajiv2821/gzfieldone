@@ -164,9 +164,13 @@ export function ScheduleFollowUpModal({ leads, currentUser, editData, onClose, o
                   min={getMinDatetimeLocal()}
                   onChange={(e) => {
                     const val = e.target.value;
-                    setValue("scheduledAt", val ? new Date(val) : (undefined as any), {
-                      shouldValidate: true,
-                    });
+                    if (!val) {
+                      setValue("scheduledAt", undefined as any, { shouldValidate: true });
+                      return;
+                    }
+                    const parsed = new Date(val);
+                    if (isNaN(parsed.getTime())) return;
+                    setValue("scheduledAt", parsed, { shouldValidate: true });
                   }}
                   className={cn("form-input pl-10", errors.scheduledAt && "border-red-400")}
                 />
